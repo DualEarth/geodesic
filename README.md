@@ -4,6 +4,8 @@ A global climate model that runs in the browser. The repository keeps the name o
 
 Live at https://gcm.echorelay.net/
 
+The [local forecast guide](docs/local-forecast.md) covers ERA5 warm starts, GFS and GOES updates, Julia assimilation, GPU forecasts, checkpoints and verification on Windows.
+
 - **[Climate model](https://gcm.echorelay.net/climate.html)** — a hydrostatic atmosphere on a geodesic C-grid with moist physics, a 47-layer ocean, sea ice, snow and real continents with terrain, integrated on the GPU through WebGPU. Design notes in [docs/c-grid-dynamical-core.md](docs/c-grid-dynamical-core.md), plans in [docs/roadmap.md](docs/roadmap.md).
 - **[Geodesic grid](https://gcm.echorelay.net/grid.html)** — the original geodesic polyhedron viewer (Three.js).
 - **[Synoptic charts](https://gcm.echorelay.net/charts.html)** — pressure-level charts drawn from saved model states.

@@ -1,0 +1,5 @@
+eccodes==2.51.0
+netCDF4==1.7.6
+numcodecs==0.17.1
+numpy==2.5.5
+requests==2.34.2

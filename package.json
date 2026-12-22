@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "forecast": "D:/hydrosphere/webgcm/venv/Scripts/python.exe -B scripts/forecast/forecast.py"
   },
   "devDependencies": {
     "webgpu": "^0.6.1"
