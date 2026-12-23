@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebGCM · Local forecast</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:3vh 4vw;max-width:1280px;background:#0b161f;color:#eaf1f6;font:15px system-ui}
+header,section,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(20px,3vw,30px);margin:5px 0 12px}small,footer{color:#afc6d6}small{letter-spacing:.1em}
+canvas{width:100%;display:block;cursor:crosshair;border-radius:6px;margin:1em auto .6em;background:#183341}
+select,button{border:1px solid #385566;border-radius:6px;padding:9px;background:#182c39;color:inherit;font:inherit}
+button{cursor:pointer}input{flex:1;accent-color:#75ccb9}#bar{width:190px;height:10px}#legend{display:flex;gap:8px;align-items:center}
+#pos,time{font-variant-numeric:tabular-nums}footer{font-size:13px;border-top:1px solid #324450;margin-top:18px;padding-top:12px}
+#seek{margin-top:20px}strong{color:#93edd1}#pos{min-height:21px}
+</style>
+<header><div><small id="name"></small><h1 id="date"></h1></div><select aria-label="Field" id="field"></select></header>
+<canvas id="world" width="720" height="360" aria-label="Global map. Move the pointer to inspect a cell."></canvas>
+<section><span id="pos">Move over the map to inspect values</span><span id="legend"><span id="lo"></span><i id="bar"></i><span id="hi"></span></span></section>
+<section id="seek"><button id="back" aria-label="Previous frame">−3 h</button><input id="slider" type="range" min="0" value="0" aria-label="Lead time"><button id="next" aria-label="Next frame">+3 h</button><strong id="lead"></strong></section>
+<footer><span id="run"></span><span>Experimental · fixed sea surface · nearest cell · not for warnings</span></footer>
+<script>
+const data=/*DATA*/null;
+const el=id=>document.getElementById(id), decode=(s,Type=Float32Array)=>new Type(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+const index=decode(data.index,Uint32Array), land=decode(data.land), field=el('field'),slider=el('slider');
+const world=el('world'), ctx=world.getContext('2d'), image=ctx.createImageData(720,360);
+const thermal=['362466','2460a6','4ba6ca','d4f4ef','f6cf76','e8713d','992341'];
+const blue=['10212f','255172','198c99','84ccb2','e4e878','f9a364','df6177'];
+const specs={
+ ...(data.fraction?{fraction:['Cloud cover · GOES footprint','%',0,100,['112837','20536a','58849c','b4ccd9','ffffff'],v=>100*v]}:{}),
+ temperature:['Lowest-layer air temperature','°C',-45,45,thermal,t=>t-273.15],
+ mslp:['Sea level pressure','hPa',960,1040,thermal,p=>p/100],
+ rain:['Precipitation over 3 hours','mm',0,9,blue],
+ speed:['Lowest-layer wind','m/s',0,30,blue],
+ cloud:['Cloud condensate','g/m²',0,150,['13232d','405961','8aa7b5','d7ebf1','ffffff'],c=>c*1000],
+ water:['Column water vapor','kg/m²',0,65,blue],
+ surfaceT:['Skin temperature','°C',-45,45,thermal,t=>t-273.15]
+};
+for(const [k,[label]] of Object.entries(specs)){field.add(new Option(label,k));data[k]=decode(data[k])}
+slider.max=data.times.length-1;
+const utc=s=>s.slice(0,16).replace('T',' ')+' UTC';
+el('name').textContent='WEBGCM   /   N='+data.N+'   /   '+data.cells.toLocaleString()+' CELLS';
+el('run').textContent='Initialized '+utc(data.times[0]);
+let hover=-1;
+function value(i){
+ const v=data[field.value][+slider.value*data.cells+index[i]];
+ return specs[field.value][5]?.(v)??v;
+}
+function inspect(){
+ if(hover<0)return;
+ const y=89.75-Math.floor(hover/720)*.5,x=(hover%720)*.5-179.75;
+ const v=value(hover);
+ el('pos').textContent=y.toFixed(2)+'°, '+x.toFixed(2)+'°  ·  '+(isFinite(v)?v.toFixed(2)+' '+specs[field.value][1]:'No data');
+}
+function draw(){
+ const [label,unit,min,max,palette]=specs[field.value], frame=+slider.value;
+ const rgb=palette.map(hex=>hex.match(/../g).map(x=>parseInt(x,16)));
+ el('bar').style.background='linear-gradient(90deg,#'+palette.join(',#')+')';
+ el('lo').textContent=min;el('hi').textContent=max+' '+unit;
+ el('date').textContent=utc(data.times[frame]);el('lead').textContent='+'+frame*3+' h';
+ for(let i=0;i<index.length;i++){
+   const val=value(i), z=Math.min(1,Math.max(0,(val-min)/(max-min)))*(rgb.length-1);
+   const n=Math.min(rgb.length-2,Math.floor(z)), f=z-n;
+   const coast=land[index[i]]&&(land[index[i-720]]===0||land[index[i+720]]===0||land[index[i-1]]===0||land[index[i+1]]===0);
+   for(let j=0;j<3;j++)image.data[4*i+j]=isFinite(val)?(rgb[n][j]*(1-f)+rgb[n+1][j]*f)*(coast ? .55 : 1):(coast?72:22);
+   image.data[4*i+3]=255;
+ }
+ ctx.putImageData(image,0,0);
+ if(field.value==='rain'&&!frame){ctx.fillStyle='white';ctx.textAlign='center';ctx.font='16px system-ui';ctx.fillText('Precipitation begins at +3 h',360,180)}
+ inspect();
+}
+world.onpointermove=e=>{const r=world.getBoundingClientRect();hover=Math.floor((e.clientY-r.top)*360/r.height)*720+Math.floor((e.clientX-r.left)*720/r.width);inspect()};
+slider.oninput=field.onchange=draw;
+el('back').onclick=()=>{slider.stepDown();draw()};el('next').onclick=()=>{slider.stepUp();draw()};
+draw();
+</script></html>

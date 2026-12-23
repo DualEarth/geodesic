@@ -2,6 +2,12 @@
 node_modules
 test
 scripts
+ji
+benchmark.jl
+benchmark_atmosphere.jl
+benchmark_window.jl
+benchmark_windows.py
+docs/local-forecast.md
 package.json
 package-lock.json
 httpd.py
