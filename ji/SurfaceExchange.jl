@@ -27,7 +27,7 @@ function air_sea(i,k,m,x,y)
         t,q = x.θ[i,k],x.q[i,k]
         if k == length(m.ds)
             b = m.buoyancy[i]
-            evaporation = 0.0
+            evaporation,sensible = 0.0,0.0
             if m.exchange && m.land[i] == 0 && m.skin[i] > 271.35
                 a,d,z = 0.0,0.0,0.0
                 @stencil for l in 1:6
@@ -56,6 +56,7 @@ function air_sea(i,k,m,x,y)
             end
             y.buoyancy[i] = b
             y.evaporation[i] = evaporation*m.dt
+            y.sensible[i] = cp*sensible*m.dt
         end
         y.q[i,k],y.θ[i,k] = q,t
     end
@@ -66,6 +67,6 @@ function exchange!(p,m,g,b,s,dt,exchange)
     c,k = size(s.θ.value)
     fields = (;ps=s.ps,u=s.u,q=s.q,θ=s.θ)
     out = op!(p,air_sea,(;m...,b...,land=g.land,dt,exchange),fields,
-              (;q=(c,k),θ=(c,k),buoyancy=(c,),evaporation=(c,)),c,k)
-    (;s...,q=out.q,θ=out.θ),out.buoyancy,out.evaporation
+              (;q=(c,k),θ=(c,k),buoyancy=(c,),evaporation=(c,),sensible=(c,)),c,k)
+    (;s...,q=out.q,θ=out.θ),out.buoyancy,out.evaporation,out.sensible
 end

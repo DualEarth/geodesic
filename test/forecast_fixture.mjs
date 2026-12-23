@@ -7,7 +7,8 @@ import { createSigmaCore } from '../js/dynamics/sigmaCore.module.js';
 import { writeGrid, writeGeometry, writeBoundary, writeMemory } from '../scripts/forecast/sigma.mjs';
 import { observed } from '../scripts/forecast/bridge.mjs';
 
-for (const folder of process.argv.slice(2)) {
+const inputsOnly = process.argv.includes('--inputs-only');
+for (const folder of process.argv.slice(2).filter(x => x !== '--inputs-only')) {
   const saved = await decodeState(readFileSync(join(folder,'analysis.bin')));
   const {mesh} = stateGrid(saved,null);
   const options = savedGeography(saved);
@@ -24,6 +25,7 @@ for (const folder of process.argv.slice(2)) {
   writeGeometry(model,join(folder,'sigma.geometry'));
   writeMemory(mesh,saved,join(folder,'sigma.memory'));
   writeBoundary(mesh,saved,join(folder,'sigma.boundary'));
+  if (inputsOnly) continue;
   const valid = Date.parse(saved.validUtc);
   const leads = [];
   for(let h=0;h<=48;h+=3) {

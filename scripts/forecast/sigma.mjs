@@ -84,8 +84,15 @@ export function prepareAtmosphere(model, masks, directory, gpu, saved) {
   return inputs;
 }
 
-export function correctAtmosphere(model, masks, directory, julia, project, reuse, gpu=false, saved) {
+export function operatorId(method='opacity') {
+  if (!['opacity','random','adjacent'].includes(method)) throw Error('Unknown cloud operator');
+  return method === 'opacity' ? 'cuda-deep-memory-centered-v3' : 'cuda-deep-memory-centered-v4-'+method;
+}
+
+export function correctAtmosphere(model, masks, directory, julia, project, reuse, gpu=false, saved, method='opacity') {
   const inputs = prepareAtmosphere(model,masks,directory,gpu,saved);
+  if (gpu) writeFileSync(join(directory,'operator.txt'),operatorId(method));
+  else if (method !== 'opacity') throw Error('Layer operators require CUDA');
   const cwd=fileURLToPath(new URL('../../', import.meta.url));
   if (reuse) {
     for (const name of inputs) {
@@ -96,7 +103,7 @@ export function correctAtmosphere(model, masks, directory, julia, project, reuse
     for (const name of ['adjusted.f64','atmospheric.csv']) copyFileSync(join(reuse,name),join(directory,name));
     if (existsSync(join(reuse,'atmospheric_scans.csv'))) copyFileSync(join(reuse,'atmospheric_scans.csv'),join(directory,'atmospheric_scans.csv'));
   } else {
-    execFileSync(julia,['--startup-file=no','--project='+project,'scripts/forecast/atmospheric.jl',directory,...(gpu ? ['--gpu'] : [])],{cwd,stdio:'inherit'});
+    execFileSync(julia,['--startup-file=no','--project='+project,'scripts/forecast/atmospheric.jl',directory,...(gpu ? ['--gpu','--cloud='+method] : [])],{cwd,stdio:'inherit'});
   }
   return readCorrection(model,directory);
 }

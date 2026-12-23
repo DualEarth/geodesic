@@ -96,6 +96,14 @@ function redistribute_vapor(m,s,bar,max_path)
     next = deepcopy(s)
     area = sum(m.area)
     for i in eachindex(s.ps)
+        vapor_column!(next.q,i,m,s,bar,area,max_path)
+    end
+    next
+end
+
+# Shared CPU/CUDA preconditioner. Only the vapor array is changed.
+function vapor_column!(out,i,m,s,bar,area,max_path)
+    @inbounds begin
         src, dst = 0, 0
         highest, lowest = -Inf, Inf
         available, capacity = 0.0, 0.0
@@ -115,12 +123,12 @@ function redistribute_vapor(m,s,bar,max_path)
                 lowest, dst, capacity = price, k, room
             end
         end
-        highest > lowest || continue
+        highest > lowest || return nothing
         sensitivity = (highest - lowest) * path_scale * area / m.area[i]
         move = min(available,capacity,max_path * min(1.0,sensitivity))
-        next.q[i,src] -= move * g / (s.ps[i] * m.ds[src])
-        next.q[i,dst] += move * g / (s.ps[i] * m.ds[dst])
+        out[i,src] -= move * g / (s.ps[i] * m.ds[src])
+        out[i,dst] += move * g / (s.ps[i] * m.ds[dst])
     end
-    next
+    nothing
 end
 end

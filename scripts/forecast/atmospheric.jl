@@ -29,14 +29,14 @@ function cuda_model(dir,grid,state)
     model,initial,steps
 end
 
-function solve_case(dir,gpu; free=false)
+function solve_case(dir,gpu; free=false,method=:opacity)
     grid,state,masks = window_inputs(dir)
     hours = 3*size(masks,2)
     println("Atmospheric solve ",dir," hours ",hours)
     flush(stdout)
     analysis,summary = if gpu
         model,initial,steps = cuda_model(dir,grid,state)
-        seconds = @elapsed result = GPUWindow.solve!(model,grid,initial,masks,steps)
+        seconds = @elapsed result = GPUWindow.solve!(model,grid,initial,masks,steps;method)
         (;before,after,bound) = result
         open(joinpath(dir,"atmospheric_scans.csv"),"w") do io
             println(io,"hours_from_cutoff,cells,cost_before,cost_after,mae_before,mae_after")
@@ -50,7 +50,7 @@ function solve_case(dir,gpu; free=false)
             # Successful backtracking leaves the accepted terminal state on device.
             # On rejection the last candidate must be replaced by the control.
             bound == 0 && GPUWindow.advance!(model,initial,steps*size(masks,2))
-            buffers = GPUWindow.forecast_buffers(initial)
+            buffers = cloud_operator(grid,initial;method)
             output = joinpath(dir,"julia-free.f32")
             open(output*".part","w") do io
                 for _ in 1:16
@@ -79,8 +79,17 @@ function solve_case(dir,gpu; free=false)
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
+    methods = [Symbol(split(a,'=')[2]) for a in ARGS if startswith(a,"--cloud=")]
+    method = isempty(methods) ? :opacity : only(methods)
+    gpu = "--gpu" in ARGS
+    !gpu && method != :opacity && error("Experimental cloud operators require CUDA")
+    gpu && !(method in Atmosphere.cloud_methods) && error("Unknown cloud operator")
     for dir in filter(a -> !startswith(a,"--"),ARGS)
-        solve_case(dir,"--gpu" in ARGS;free="--free" in ARGS)
+        solve_case(dir,gpu;free="--free" in ARGS,method)
+        if gpu
+            version = method == :opacity ? "cuda-deep-memory-centered-v3" : "cuda-deep-memory-centered-v4-$(method)"
+            write(joinpath(dir,"operator.txt"),version)
+        end
         GC.gc()
         "--gpu" in ARGS && CUDA.reclaim()
     end

@@ -170,6 +170,7 @@ def run(args, restart):
             raise ValueError("The atmospheric adjoint uses N <= 32 for the checkpoint memory budget")
         job["atmospheric"] = str(ROOT / ("julia-gpu" if args.gpu else "julia-ad"))
         job["cudaAdjoint"] = args.gpu
+        job["cloudOperator"] = args.cloud_operator
         job["atmosphericHours"] = args.atmospheric_hours or 3
         if args.reuse_correction:
             job["reuse"] = str(args.reuse_correction.resolve())
@@ -209,6 +210,8 @@ def main():
                         help="Hours of GOES observations after the specified replay cycle")
     parser.add_argument("--direct", action="store_true", help="Use the latest mask without backward assimilation")
     parser.add_argument("--atmospheric", action="store_true", help="Reverse Julia atmospheric dynamics for 3 h by default")
+    parser.add_argument("--cloud-operator", choices=("opacity", "random", "adjacent"), default="opacity",
+                        help="CUDA atmospheric loss. Experimental operators require --atmospheric-hours.")
     parser.add_argument("--atmospheric-hours", type=int, choices=(3,6,12,24),
                         help="Fit every three-hourly image in the final N hours. Implies --gpu and --atmospheric.")
     parser.add_argument("--reuse-correction", type=Path, help="Replay a previous window directory with identical adjoint inputs")
@@ -225,6 +228,8 @@ def main():
     parser.add_argument("--gpu", action="store_true", help="Use CUDA for cloud transport and the optional moist atmospheric adjoint")
     parser.add_argument("--js", action="store_true", help="Run the JavaScript/WebGPU baseline alone")
     args = parser.parse_args()
+    if args.cloud_operator != "opacity" and args.atmospheric_hours is None:
+        parser.error("Select --atmospheric-hours for an experimental cloud operator")
     if args.atmospheric_hours is not None:
         if args.direct or args.js or args.no_goes or not args.gain:
             parser.error("Atmospheric windows require GOES, Julia and a nonzero gain")

@@ -5,7 +5,13 @@ import { buildMesh } from '../js/mesh.module.js';
 import { createSigmaCore } from '../js/dynamics/sigmaCore.module.js';
 import { saturationHumidity, LATENT_HEAT } from '../js/physics/moist.module.js';
 import { modelTime, stencil, windProjection, coarseMask, nudgeCloud } from '../scripts/forecast/analysis.mjs';
-import { chooseReplay } from '../scripts/forecast/sigma.mjs';
+import { chooseReplay, operatorId } from '../scripts/forecast/sigma.mjs';
+
+test('Cloud operators cannot reuse each other’s saved corrections', () => {
+  assert.equal(operatorId(), operatorId('opacity'));
+  assert.equal(new Set(['opacity','random','adjacent'].map(operatorId)).size,3);
+  assert.throws(() => operatorId('unrecognized'));
+});
 
 test('GPU replay rejects an atmospheric increment unless both image scores improve', () => {
   const control = {scale:0,before:0.4,after:0.3};

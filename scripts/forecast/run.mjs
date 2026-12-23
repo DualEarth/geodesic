@@ -10,7 +10,7 @@ import { gridHeader } from '../../js/stateGrid.module.js';
 import { analyze, coarseMask, nudgeCloud, modelTime, readAnalysis } from './analysis.mjs';
 import { remap, loadRemap } from './remap.mjs';
 import { fitWindow, readPosterior } from './window.mjs';
-import { correctAtmosphere, chooseReplay, prepareAtmosphere, readCorrection } from './sigma.mjs';
+import { correctAtmosphere, chooseReplay, prepareAtmosphere, readCorrection, operatorId } from './sigma.mjs';
 
 globalThis.self = {};
 const { placeSaved, snapshotArrays } = await import('../../js/model.worker.js');
@@ -121,6 +121,7 @@ async function runJob(job,model,dt,checkDevice) {
   }
   async function replayAtmosphere(files) {
     const folder = join(out,'window');
+    const method = job.cloudOperator ?? 'opacity';
     mkdirSync(folder,{recursive:true});
     const base = join(folder,'background.bin');
     const start = time;
@@ -130,7 +131,8 @@ async function runJob(job,model,dt,checkDevice) {
       // A batch comparison resumes the exact checkpoint whose CUDA solve
       // was recorded, including the pre-serialization Float64 fields.
       const dir = join(prepared,'starts',String(atmosphericHours));
-      if (restart !== join(dir,'background.bin') ||
+      if (readFileSync(join(dir,'operator.txt'),'utf8').trim() !== operatorId(method) ||
+          restart !== join(dir,'background.bin') ||
           !readFileSync(join(dir,'observed.f32')).equals(Buffer.concat(masks.map(m=>Buffer.from(m.buffer))))) {
         throw Error('Different benchmark background or masks');
       }
@@ -144,7 +146,8 @@ async function runJob(job,model,dt,checkDevice) {
       await save(model,N,start,base);
     }
     const saved = await decodeState(readFileSync(base));
-    if (!prepared) corrected = correctAtmosphere(model,masks,folder,julia,atmospheric,reuse,cudaAdjoint,saved);
+    if (!prepared) corrected = correctAtmosphere(model,masks,folder,julia,atmospheric,reuse,cudaAdjoint,saved,method);
+    report.window.cloudOperator = method;
     report.window.adjoint = cudaAdjoint ? 'CUDA moist with cumulus memory' : 'CPU transport';
     async function restore(scale) {
       const initial = {...saved};
@@ -287,10 +290,17 @@ async function runJob(job,model,dt,checkDevice) {
     if (h) await advance(3);
     const rain = (await model.readFreshwater()).rainTotal;
     const { fields, diagnostics:d } = await model.beginFrame({
-      fields:['temperature','speed','mslp','cloud','water','surfaceT'], diagnostics:true });
+      fields:['temperature','speed','mslp','cloud','water','surfaceT',
+        ...(job.cloudDiagnostics ? ['cloudLow','cloudMid','cloudHigh','cloudCumulus','cloudDeck'] : [])],
+      diagnostics:true });
     checkDevice();
     if (!(d.piMin > 20000 && d.piMax < 120000 && d.maxWind < 300 && d.meanSurfaceT > 200 && d.meanSurfaceT < 330)) throw Error('Unstable at +' + h + 'h: ' + JSON.stringify(d));
     for (const [name, array] of Object.entries(fields)) product(name+'-'+h, array);
+    if (job.cloudDiagnostics) {
+      const {arrays} = await snapshotArrays(model);
+      const fields = ['pi','theta','q','qc','cumulusCover','cumulusWater'];
+      for (const name of fields) product('layer-'+name+'-'+h, new Float64Array(arrays[name]));
+    }
     if (h) product('rain-'+h, rain);
     report.frames.push({h,utc:new Date(time).toISOString(), maxWind:d.maxWind,
       meanSurfaceT:d.meanSurfaceT, piMin:d.piMin, piMax:d.piMax, meanRainMm:h ? d.precipitation*10800 : 0});

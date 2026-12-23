@@ -4,7 +4,7 @@ using CUDA, Enzyme
 using ..SigmaDynamics: R, cp, pref, κ, cloud_saturation, adjust_phase
 
 export build, forward!, backward!, read_geometry, read_boundary, load_state!, values_of, gradients, checkpoints, pullback!
-export read_memory
+export read_memory, cloud_operator, cloud_image!, cloud_pullback!, cloud_loss!
 
 struct Field{A}
     value::A
@@ -133,12 +133,15 @@ function forward!(model)
     values_of(model.output)
 end
 
-function backward!(model,seed; rain=nothing)
+function backward!(model,seed; rain=nothing, budget=(;))
     for field in model.plan.buffers
         fill!(field.bar,0.0)
     end
     copy_fields!(gradients(model.output),seed)
     isnothing(rain) || copyto!(model.rain.bar,rain)
+    for (stage,fields) in pairs(budget), (name,values) in pairs(fields)
+        copyto!(model.budget[stage][name].bar,values)
+    end
     for call in Iterators.reverse(model.plan.reverse)
         call()
     end
@@ -183,10 +186,12 @@ include("ShallowConvection.jl")
 include("DeepConvection.jl")
 include("PlumeTransport.jl")
 include("CloudMemory.jl")
+include("CloudObservation.jl")
+include("CloudBudget.jl")
 
 function build(m,dt; gpu=true, donor=false, closure=nothing, moist=false, convection=false,
                dynamics=true, stabilize=!isnothing(closure), dry=false, finish=true,
-               boundary=nothing,exchange=false,memory=false)
+               boundary=nothing,exchange=false,memory=false,budget=false)
     convection in (true,false,:deep) || error("Unknown plume configuration")
     memory && convection === false && error("Cumulus memory requires convection")
     convection !== false && !moist && error("Convection requires moist physics")
@@ -199,21 +204,28 @@ function build(m,dt; gpu=true, donor=false, closure=nothing, moist=false, convec
     history = memory ? map(d -> allocate!(p,d),(;cover=(c,k),cumulus=(c,k),previous=(c,k))) : (;)
     input = (;input...,history...)
     g = isnothing(closure) ? nothing : gpu ? map(x -> x isa AbstractArray ? CuArray(x) : x,closure) : closure
+    transported = state
     if stabilize
         state = stabilize!(p,geometry,g,state,dt)
     end
-    rain, evaporation, buoyancy = nothing,nothing,nothing
+    stabilized = state
+    rain,evaporation,buoyancy,sensible = nothing,nothing,nothing,nothing
     b = isnothing(boundary) ? nothing : gpu ? map(x -> x isa AbstractArray ? CuArray(x) : x,boundary) : boundary
     if convection !== false || exchange
         isnothing(b) && error("Surface or convective physics needs boundary inputs")
-        state,buoyancy,evaporation = exchange!(p,geometry,g,b,state,dt,exchange)
+        state,buoyancy,evaporation,sensible = exchange!(p,geometry,g,b,state,dt,exchange)
     end
+    exchanged = state
+    wet = (;)
     if moist
-        state, rain, clouds = microphysics!(p,geometry,g,state,dt,convection,finish,b,buoyancy,history)
+        state, rain, clouds, wet = microphysics!(p,geometry,g,state,dt,convection,finish,b,buoyancy,history)
         history = memory ? memory_fields!(p,geometry,state,history,clouds,dt) : (;)
     end
     dry && (state = convective_adjustment!(p,geometry,state))
     output = (;state...,history...)
-    (;plan=p,input,output,rain,evaporation)
+    stages = (;initial=input,transport=transported,stabilization=stabilized,
+              surface=exchanged,wet...,dry=output)
+    diagnostics = budget ? inventory_graph!(p,m,stages) : (;)
+    (;plan=p,input,output,rain,evaporation,sensible,budget=diagnostics)
 end
 end

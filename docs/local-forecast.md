@@ -191,4 +191,6 @@ The verification set consists of leads +3 through +48 hours at a three-hour cade
 - `paired-leads.csv` contains each forecast and lead with the corresponding three-hour and zero-increment comparisons. The model labels `atmosphere`, `js` and `julia` identify the standalone atmosphere, WebGPU opacity and published Julia cloud blend respectively.
 - `window-fits.csv` records in-window fit and the selected WebGPU scale. A zero scale means the uncorrected restart was selected. The per-image fits and trial details are in each run's `window/atmospheric_scans.csv` and `report.json`.
 
+The [matched cloud benchmark](cloud-benchmark.md) repeats the forecast from a shared cutoff, compares layer overlap operators, and records the CUDA water budget. It also documents the optional atmospheric cloud operator for the live launcher.
+
 For new observations, keep the native quality mask, spatial footprint, valid interval, publication time, provenance and units. Add a forward observation operator and its transpose or AD test before updating model fields. Hold out later scans and keep the same valid cells for each comparison. Hydrologic verification will additionally need basin intersections on the native mesh, precipitation references, snow storage and a runoff routing model.

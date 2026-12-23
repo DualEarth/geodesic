@@ -140,6 +140,7 @@ function microphysics!(p,m,g,s,dt,convection,finish,b,buoyancy,history)
     ps,u = s.ps,s.u
     fields = (;θ=sz,q=sz,qc=sz)
     moist = op!(p,saturation_adjustment,m,(;ps,θ=s.θ,q=s.q,qc=s.qc),fields,c,k)
+    saturated = moist
     if convection !== false
         moist,u = mix_clouds!(p,m,g,b,s,moist,dt,buoyancy,convection===:deep,history)
     end
@@ -149,5 +150,6 @@ function microphysics!(p,m,g,s,dt,convection,finish,b,buoyancy,history)
     rain = op!(p,surface_precipitation,k,(;rain=flux.rain,ice=flux.ice,stream=flux.stream),(;rain=(c,)),c).rain
     out = finish ? op!(p,balance_column,m,(;ps,θ=flux.θ,q=flux.q,qc=flux.qc,moved=flux.moved),
         (;fields...,deficit=sz,deficit_cloud=sz),c,k;column=true) : flux
-    (;ps,θ=out.θ,u,q=out.q,qc=out.qc),rain,moist
+    stages = (;saturation=(;ps,saturated...),convection=(;ps,moist...),precipitation=(;ps,flux...),balance=(;ps,out...))
+    (;ps,θ=out.θ,u,q=out.q,qc=out.qc),rain,moist,stages
 end
