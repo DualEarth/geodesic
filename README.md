@@ -23,10 +23,16 @@ WebGPU forecasts the atmosphere with sea surface temperatures held fixed. For th
 
 ### Example forecast · December 23, 2026
 
-The left panel shows the GOES observations at 15 UTC. The other panels show cloud cover forecast for the same time one and two days later. Lighter colors indicate more cloud.
+**[Open the interactive forecast][forecast-viewer]** · [Compare the 24- and 48-hour forecasts side by side](screenshots/forecast-20261223.png)
 
-![GOES cloud cover over the Americas and nearby oceans on December 23 alongside the 24-hour and 48-hour forecasts for December 24 and 25](screenshots/forecast-20261223.png)
+If the host shows an external content notice, choose **Open the page**. Drag the slider below the map to move in three-hour steps. Use the menu above the map to switch from cloud cover to precipitation, wind, temperature or pressure.
 
-The [interactive forecast map](examples/forecast-20261223.html) shows all 54 hours of this run in three-hour steps. The extra lead time accounts for the delay between observation and forecast delivery. On GitHub, choose **Download raw file** and open the saved HTML in a browser. You can switch between cloud cover, precipitation, wind, temperature and pressure offline.
+[![Open the interactive map. The GOES observation at 15 UTC on December 23 stays on the left while the cloud forecast advances through 48 hours on the right.](screenshots/forecast-20261223.gif)][forecast-viewer]
+
+The animation pairs the initial GOES observation (left) with the next 48 hours of predicted cloud cover (right). Lighter colors indicate more cloud. The interactive map includes six extra hours to account for the delay between observation and forecast delivery.
+
+To use the slider offline, open `examples/forecast-20261223.html` from a local copy of the repository in your browser.
+
+[forecast-viewer]: https://rawcdn.githack.com/DualEarth/geodesic/da9cadad49d3189faeda205e0f1c091f0c3e525b/examples/forecast-20261223.html
 
 See the [local forecast guide](docs/local-forecast.md) for setup, NetCDF output and restart instructions, and the [cloud benchmark](docs/cloud-benchmark.md) for how forecasts are tested against later GOES images.
